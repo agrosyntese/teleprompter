@@ -9,13 +9,13 @@
 <link rel="icon" href="icone-192.png">
 <title>Teleprompter AgroSyntese</title>
 <style>
-  :root { --fonte: 56px; --linha: 1.45; --guia: 33vh; }
+  :root { --fonte: 56px; --linha: 1.4; --guia: 33vh; --larg: 50vw; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
   #palco { position: fixed; inset: 0; overflow-y: scroll; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   #palco::-webkit-scrollbar { display: none; }
   body.espelho #texto { transform: scaleX(-1); }
-  #texto { padding: var(--guia) 7vw 80vh; font-size: var(--fonte); line-height: var(--linha); font-weight: 600; }
+  #texto { width: var(--larg); margin: 0 auto; padding: var(--guia) 0 95vh; overflow-wrap: break-word; font-size: var(--fonte); line-height: var(--linha); font-weight: 600; }
   .bloco { font-size: .38em; letter-spacing: .12em; text-transform: uppercase; color: #5fb3a8; margin: 1.6em 0 .4em; font-weight: 700; }
   .par { margin: 0 0 .9em; }
   .pers { display: inline-block; font-size: .42em; vertical-align: middle; background: #c99a2e; color: #000; border-radius: .4em; padding: .1em .5em; margin-right: .4em; font-weight: 800; }
@@ -24,7 +24,8 @@
   .w.lido { color: #6b6b6b; }
   .par.personagem .w.lido { color: #7a6a3e; }
   .w.atual { color: #fff; text-decoration: underline; text-decoration-color: #7cb342; text-decoration-thickness: .08em; text-underline-offset: .15em; }
-  #guia { position: fixed; left: 0; right: 0; top: calc(var(--guia) - .2em); height: calc(var(--fonte) * var(--linha) + .4em); border-top: 2px solid rgba(124,179,66,.35); border-bottom: 2px solid rgba(124,179,66,.35); pointer-events: none; }
+  body.gravando .w.atual { text-decoration: none; }
+  #guia { position: fixed; left: calc(50% - var(--larg) / 2 - 1.5vw); right: calc(50% - var(--larg) / 2 - 1.5vw); top: calc(var(--guia) - .2em); height: calc(var(--fonte) * var(--linha) + .4em); border-top: 2px solid rgba(124,179,66,.35); border-bottom: 2px solid rgba(124,179,66,.35); pointer-events: none; }
   #barra { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem calc(.6rem + env(safe-area-inset-bottom)); background: rgba(20,20,20,.92); font-size: 15px; transition: opacity .4s; z-index: 5; }
   body.gravando #barra { opacity: .08; }
   body.gravando #barra:hover, body.gravando #barra:focus-within { opacity: 1; }
@@ -68,6 +69,16 @@
   </div>
 </div>
 <div id="ouvido"></div>
+<div id="mic-teste" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:11;align-items:center;justify-content:center;padding:1.2rem;overflow-y:auto">
+  <div style="background:#1d1d1d;border:1px solid #444;border-radius:14px;width:min(620px,100%);padding:1.4rem;font-size:17px;line-height:1.5">
+    <b style="font-size:20px">🎚 Teste do microfone</b>
+    <p style="color:#ccc">Fique no lugar de gravar, com o ventilador do jeito que vai usar. Espere 3 segundos em silêncio e depois fale normalmente.</p>
+    <label style="display:block;color:#bbb">Microfone<br><select id="mic-lista" style="width:100%;font-size:17px;padding:.7rem;background:#2a2a2a;color:#fff;border:1px solid #555;border-radius:8px"></select></label>
+    <div style="height:26px;background:#333;border-radius:6px;margin:1rem 0 .4rem;overflow:hidden"><div id="mic-nivel" style="height:100%;width:0;background:#7cb342"></div></div>
+    <p id="mic-nota" style="color:#ccc;min-height:3em;margin:.4rem 0"></p>
+    <button id="mic-fechar" style="background:#2e7d32;color:#fff;border:0;border-radius:10px;padding:.8rem 1.1rem;font-size:17px;font-weight:700">Usar este microfone</button>
+  </div>
+</div>
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
@@ -81,6 +92,7 @@
   <div id="lista" style="display:flex;flex-direction:column;gap:.6rem;width:min(640px,100%)"></div>
   <button id="btn-ler" class="sec">📖 Ler o roteiro antes de gravar</button>
   <button id="btn-tela" class="sec">⛶ Tela cheia</button>
+  <button id="btn-mic" class="sec">🎚 Testar o microfone</button>
   <button id="btn-voz">🎙 Começar com a voz</button>
   <button id="btn-auto" class="sec">▶ Rolagem automática (sem voz)</button>
   <button id="btn-trocar" class="sec" style="display:none">☰ Outro roteiro</button>
@@ -101,7 +113,8 @@
   </select>
   <label>Velocidade <input id="b-ppm" type="range" min="90" max="220" step="2"><span id="ppm-v"></span></label>
   <label>Letra <input id="b-fonte" type="range" min="28" max="120" step="2"></label>
-  <label>Linha <input id="b-linha" type="range" min="4" max="60" step="1"></label>
+  <label title="Coluna mais estreita: os olhos andam menos">Largura <input id="b-larg" type="range" min="26" max="90" step="2"></label>
+  <label title="Altura da linha de leitura: deixe na altura da câmera">Altura <input id="b-linha" type="range" min="4" max="85" step="1"></label>
   <button id="b-tela" title="Tela cheia">⛶ Tela cheia</button>
   <button id="b-espelho" title="Espelhar para o vidro do teleprompter">⇋ Espelho</button>
   <button id="b-topo" title="Voltar ao início">⤒ Início</button>
@@ -179,20 +192,26 @@ function montar() {
     }
     alvo.appendChild(par);
   }
+  linhas = null; marcado = -1;
 }
 
 // ---------- estado ----------
 const guardado = (() => { try { return JSON.parse(localStorage.getItem('tp-cfg') || '{}'); } catch (_) { return {}; } })();
 const fontePadrao = Math.round(Math.min(72, Math.max(32, window.innerWidth / 17))); // ~8 a 10 palavras por linha no tablet deitado
-const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 12, ppm: 154, vozLeve: true }, guardado);
+const deitado = window.innerWidth > window.innerHeight;
+const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 12, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
 let pos = 0;              // próxima palavra a ser falada
 let modo = 'voz';
 let rodando = false;
+let linhas = null;        // medida das linhas na tela (refeita quando a letra, a largura ou a tela mudam)
 const salvar = () => { try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} };
 function aplicarCfg() {
   document.documentElement.style.setProperty('--fonte', cfg.fonte + 'px');
   document.body.classList.toggle('espelho', !!cfg.espelho);
-  document.documentElement.style.setProperty('--guia', cfg.linha + 'vh');
+  document.documentElement.style.setProperty('--guia', Math.round(Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 1.2)) + 'px');
+  document.documentElement.style.setProperty('--larg', cfg.largura + 'vw');
+  $('b-larg').value = cfg.largura;
+  linhas = null;
   $('b-fonte').value = cfg.fonte; $('b-linha').value = cfg.linha; $('b-ppm').value = cfg.ppm; $('ppm-v').textContent = cfg.ppm + ' ppm';
   $('op-vocab').checked = !!cfg.vozLeve;
 }
@@ -201,16 +220,19 @@ $('op-vocab').onchange = (e) => { cfg.vozLeve = e.target.checked; salvar(); };
 
 // ---------- desenho e rolagem ----------
 let marcado = -1;
-// Adianto: o reconhecimento chega com algum atraso; entre um reconhecimento e outro o texto
-// avança sozinho no ritmo do Victor (sem passar do fim da frase).
-let adianto = 0, ultimoCasamento = 0;
-const ADIANTO_MAX = 12;
-function posExibida() { return Math.min(palavras.length, pos + adianto); }
+// O texto sobe de forma contínua, sem pular de linha em linha: assim a palavra falada fica sempre na mesma
+// altura e os olhos não precisam descer.
+//   pos    = próxima palavra depois da última reconhecida
+//   est    = onde a fala deve estar agora (o reconhecimento chega atrasado)
+//   cursor = o que está na linha de leitura; persegue o "est" sem trancos (tem fração de palavra)
+let cursor = 0, est = 0, ultimoCasamento = 0, seguraAte = 0;
+function posExibida() { return Math.max(0, Math.min(palavras.length, Math.floor(cursor))); }
 function pintar() {
   const ate = posExibida();
+  if (ate === marcado) return;
   const a = marcado < 0 ? 0 : Math.min(marcado, ate), b = marcado < 0 ? palavras.length : Math.max(marcado, ate);
-  for (let i = Math.max(0, a - 1); i < Math.min(palavras.length, b + 1); i++) {
-    palavras[i].el.classList.toggle('lido', i < ate);
+  for (let i = Math.max(0, a - 2); i < Math.min(palavras.length, b + 1); i++) {
+    palavras[i].el.classList.toggle('lido', i < ate - 1);
     palavras[i].el.classList.remove('atual');
   }
   if (palavras[ate]) palavras[ate].el.classList.add('atual');
@@ -218,44 +240,81 @@ function pintar() {
 }
 const palco = $('palco');
 let alvoScroll = 0;
-function mirar() {
-  const w = palavras[Math.min(posExibida(), palavras.length - 1)];
-  if (!w) return;
-  puxar = true;
-  const guia = window.innerHeight * (cfg.linha / 100);
-  alvoScroll = Math.max(0, w.el.offsetTop - guia);
+const alturaGuia = () => Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 1.2);
+function medirLinhas() {
+  linhas = [];
+  let u = null;
+  palavras.forEach((p, i) => {
+    const top = p.el.offsetTop;
+    if (!u || top !== u.top) { u = { ini: i, fim: i + 1, top }; linhas.push(u); } else u.fim = i + 1;
+  });
 }
+// quanto a tela precisa ter rolado para a palavra c (com fração) ficar na linha de leitura. O texto sobe uma
+// linha enquanto essa linha é lida, e a palavra fica sempre perto da mesma altura.
+function rolagemDe(c) {
+  if (!linhas) medirLinhas();
+  if (!linhas.length) return 0;
+  let a = 0, b = linhas.length - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (linhas[m].ini <= c) a = m; else b = m - 1; }
+  const l = linhas[a], alt = cfg.fonte * 1.4;
+  const prox = linhas[a + 1] ? linhas[a + 1].top : l.top + alt;
+  const f = Math.max(0, Math.min(1, (c - l.ini) / Math.max(1, l.fim - l.ini)));
+  return Math.max(0, l.top + (prox - l.top) * f - alt * 0.5 - alturaGuia());
+}
+function mirar() { if (palavras.length) { puxar = true; alvoScroll = rolagemDe(cursor); } }
 let puxar = true; // false quando o Victor rola com o dedo fora da gravação
+let rolado = 0;   // o navegador arredonda o scrollTop: a conta é feita aqui, com casas decimais
 (function animar() {
-  const d = alvoScroll - palco.scrollTop;
-  if ((rodando || puxar) && Math.abs(d) > 0.5) palco.scrollTop += d * 0.25;
-  else if (Math.abs(d) <= 0.5) puxar = false;
+  if (rodando || puxar) {
+    if (Math.abs(rolado - palco.scrollTop) > 2) rolado = palco.scrollTop;
+    const d = alvoScroll - rolado;
+    if (Math.abs(d) > 0.2) { rolado += d * 0.3; palco.scrollTop = rolado; }
+    else if (!rodando) puxar = false;
+  }
   requestAnimationFrame(animar);
 })();
 ['wheel', 'touchmove'].forEach((ev) => palco.addEventListener(ev, () => { if (!rodando) puxar = false; }, { passive: true }));
-// Ritmo medido na fala (palavras por minuto nos últimos ~10 s). Fala mais rápido, o texto anda mais rápido.
-let ritmo = 0;
+// Ritmo da fala em palavras por minuto, contando só o tempo em que ele está falando (pausa não entra).
+let ritmo = 0, relogioFala = 0, ultimaFala = -1e9;
 const historico = []; // {t, p}
 function registrarRitmo(p) {
-  const t = performance.now();
+  const t = relogioFala;
   historico.push({ t, p });
-  while (historico.length > 1 && t - historico[0].t > 10000) historico.shift();
+  while (historico.length > 1 && t - historico[0].t > 12) historico.shift();
   const a = historico[0];
-  if (t - a.t > 2500 && p > a.p) {
-    const r = (p - a.p) / ((t - a.t) / 60000);
-    if (r > 60 && r < 320) ritmo = ritmo ? ritmo * 0.6 + r * 0.4 : r;
+  if (t - a.t > 3 && p > a.p) {
+    const r = (p - a.p) / ((t - a.t) / 60);
+    if (r > 70 && r < 330) ritmo = ritmo ? ritmo * 0.8 + r * 0.2 : r;
   }
 }
-const ritmoAtual = () => Math.max(100, Math.min(260, ritmo || cfg.ppm));
-// quantas palavras mostrar à frente do último reconhecimento: o que foi dito durante o atraso + o tempo desde então
-function aFrente(dt) {
-  if (pos >= palavras.length) return 0;
-  const fimFrase = inicioFrase[palavras[pos].frase + 1] ?? palavras.length;
-  return Math.max(0, Math.min(ADIANTO_MAX, fimFrase - pos, Math.floor(((dt + atrasoVoz) * ritmoAtual()) / 60)));
+const ritmoAtual = () => Math.max(110, Math.min(260, ritmo || cfg.ppm * 1.12));
+const falando = () => performance.now() - ultimaFala < 320;
+// Sem reconhecimento novo, mas com ele falando, o texto continua no ritmo dele: até LIVRE_CHEIO palavras na
+// velocidade normal e depois mais devagar, até parar em LIVRE_MAX. Quando ele se cala, o texto para.
+const LIVRE_CHEIO = 9, LIVRE_MAX = 18;
+const DIANTEIRA = 0.7; // os olhos vão um pouco à frente da boca
+function andarVoz(dt) {
+  const agora = performance.now(), fala = falando();
+  if (fala) relogioFala += dt;
+  let v = 0;
+  if (fala && agora > seguraAte && (ultimoCasamento || pos > 0)) {
+    const frente = est - pos;
+    v = (ritmoAtual() / 60) * Math.max(0, Math.min(1, (LIVRE_MAX - frente) / (LIVRE_MAX - LIVRE_CHEIO)));
+    est = Math.min(palavras.length, est + v * dt);
+  }
+  const erro = est + (ultimoCasamento ? DIANTEIRA : 0) - cursor;
+  if (Math.abs(erro) > 14) cursor += erro; // pulou de trecho: vai direto (a rolagem continua suave)
+  else {
+    let vel = v + erro * 2.5;
+    if (erro > -4) vel = Math.max(0, vel); // um pouco adiantado: espera, sem andar para trás
+    cursor += Math.min(vel, 9) * dt;
+  }
+  cursor = Math.max(0, Math.min(palavras.length, cursor));
 }
 function irPara(i, aviso) {
-  if (aviso) { adianto = 0; ultimoCasamento = 0; historico.length = 0; }
+  if (aviso) { ultimoCasamento = 0; historico.length = 0; seguraAte = performance.now() + 1200; }
   pos = Math.max(0, Math.min(i, palavras.length));
+  est = cursor = pos;
   pintar(); mirar();
   if (aviso) mostrarAviso(aviso);
 }
@@ -266,28 +325,23 @@ function voltaFrase() {
   const { f, i } = inicioDaFraseAtual();
   const destino = pos - i <= 2 && f > 0 ? inicioFrase[f - 1] : i;
   irPara(destino, '↩ volta');
-  autoAcum = 0;
 }
-function avancaFrase() { const { f } = inicioDaFraseAtual(); irPara(inicioFrase[f + 1] ?? palavras.length, '↪ passa'); autoAcum = 0; }
+function avancaFrase() { const { f } = inicioDaFraseAtual(); irPara(inicioFrase[f + 1] ?? palavras.length, '↪ passa'); }
 
 // ---------- modo automático ----------
-let autoAcum = 0, ultimoT = 0;
+let ultimoT = 0;
 function passoAuto(t) {
-  if (modo === 'voz' && rodando && ultimoCasamento && pos < palavras.length) {
-    const dt = (t - ultimoCasamento) / 1000;
-    if (dt < 3) {
-      const alvo = aFrente(dt);
-      if (alvo > adianto) { adianto = alvo; pintar(); mirar(); }
-    }
-  }
-  if (modo === 'auto' && rodando) {
-    if (ultimoT) {
-      autoAcum += ((t - ultimoT) / 60000) * cfg.ppm;
-      if (autoAcum >= 1) { const n = Math.floor(autoAcum); autoAcum -= n; irPara(pos + n); }
+  const dt = ultimoT ? Math.min(0.1, (t - ultimoT) / 1000) : 0;
+  ultimoT = t;
+  if (rodando && palavras.length) {
+    if (modo === 'voz') { andarVoz(dt); pintar(); mirar(); }
+    else if (modo === 'auto') {
+      cursor = Math.min(palavras.length, cursor + (dt / 60) * cfg.ppm);
+      pos = est = posExibida();
+      pintar(); mirar();
       if (pos >= palavras.length) parar();
     }
-    ultimoT = t;
-  } else ultimoT = 0;
+  }
   requestAnimationFrame(passoAuto);
 }
 requestAnimationFrame(passoAuto);
@@ -295,42 +349,51 @@ requestAnimationFrame(passoAuto);
 // ---------- acompanhamento pela voz ----------
 const COMANDO = 'volta';
 
+// Palavra forte = 4 letras ou mais. As curtas ("de", "o", "que") aparecem em todo lugar e o motor costuma
+// pular: elas ajudam a acompanhar de perto, mas não servem para achar o lugar no roteiro.
+let fortes = 0;
 function nota(cauda, j) {
   // quantas palavras da cauda aparecem, em ordem, terminando na palavra j do roteiro
+  fortes = 0;
   if (!parecido(cauda[cauda.length - 1], palavras[j].n)) return 0;
+  if (palavras[j].n.length >= 4) fortes = 1;
   let n = 1, k = j - 1;
-  for (let t = cauda.length - 2; t >= 0 && k >= 0 && k >= j - 12; t--) {
-    let achou = false;
-    for (let kk = k; kk >= Math.max(0, k - 2); kk--) if (parecido(cauda[t], palavras[kk].n)) { n++; k = kk - 1; achou = true; break; }
-    if (!achou) k--;
+  for (let t = cauda.length - 2; t >= 0 && k >= 0 && k >= j - 14; t--) {
+    for (let kk = k, curtas = 0, longas = 0; kk >= 0 && curtas + longas < 5 && longas < 3; kk--) {
+      if (parecido(cauda[t], palavras[kk].n)) { n++; if (palavras[kk].n.length >= 4) fortes++; k = kk - 1; break; }
+      if (palavras[kk].n.length < 4) curtas++; else longas++;
+    }
   }
   return n;
 }
 function casar(cauda) {
   if (!cauda.length) return -1;
-  let melhor = -1, melhorPontos = 0;
-  const avaliar = (ini, fim, minimo) => {
+  let melhor = -1, melhorPontos = 0, melhorFortes = 0;
+  const avaliar = (ini, fim, longe) => {
     for (let a = 0; a < Math.min(3, cauda.length); a++) {
-      const c = cauda.slice(0, cauda.length - a);
+      const c = a ? cauda.slice(0, cauda.length - a) : cauda;
       for (let j = Math.max(0, ini); j <= Math.min(palavras.length - 1, fim); j++) {
         const n = nota(c, j);
         if (!n) continue;
         const pulo = j - pos;
-        const exige = Math.max(minimo, pulo > 12 ? 3 : pulo > 4 ? 2 : 1);
-        if (n < exige) continue;
-        const pontos = n * 10 - Math.abs(pulo) * 0.3 - a * 4;
-        if (pontos > melhorPontos) { melhorPontos = pontos; melhor = j; }
+        if (longe ? fortes < 3 : n < (pulo > 12 ? 3 : pulo > 4 ? 2 : 1) || (pulo > 12 && fortes < 2)) continue;
+        const pontos = n * 10 - Math.abs(pulo) * (longe ? 0.05 : 0.3) - a * 4;
+        if (pontos > melhorPontos) { melhorPontos = pontos; melhor = j; melhorFortes = fortes; }
       }
     }
   };
-  avaliar(pos - 4, pos + 35, 1);
-  // busca longe: pulou um trecho (à frente) ou recomeçou uma frase sem dizer "volta" (atrás). Pede 4 palavras
-  // seguidas batendo e, por ser pesada em roteiro longo, roda no máximo 3 vezes por segundo.
+  avaliar(pos - 4, pos + 35, false);
+  // Busca longe: pulou um trecho ou recomeçou uma frase sem dizer "volta". Vale quando perto daqui quase nada
+  // bate (até 1 palavra forte) e longe batem pelo menos 3 palavras fortes em ordem. Por ser pesada, roda no
+  // máximo 3 vezes por segundo.
   const agora = performance.now();
-  if (melhor < 0 && agora - ultimaBuscaLonge > 330) {
+  if (melhorFortes <= 1 && agora - ultimaBuscaLonge > 330) {
     ultimaBuscaLonge = agora;
-    avaliar(pos + 36, pos + 250, 4);
-    if (melhor < 0) avaliar(pos - 60, pos - 5, 4);
+    const perto = melhor, pontosPerto = melhorPontos;
+    melhor = -1; melhorPontos = 0;
+    avaliar(pos + 36, pos + 250, true);
+    avaliar(pos - 120, pos - 5, true);
+    if (melhor < 0) { melhor = perto; melhorPontos = pontosPerto; }
   }
   return melhor;
 }
@@ -378,17 +441,18 @@ function comandosNaFrase(frase) {
 }
 
 function processarOuvido(lista) {
-  const cauda = lista.slice(-6);
+  const cauda = lista.slice(-7);
   const j = casar(cauda);
   if (j >= 0) {
-    const visivel = posExibida(), recomecou = j + 1 < pos - 4;
+    const recomecou = j + 1 < pos - 4, pulou = j + 1 > pos + 14;
     pos = Math.max(0, Math.min(j + 1, palavras.length));
-    if (recomecou) { historico.length = 0; adianto = aFrente(0); }
-    else adianto = Math.max(aFrente(0), Math.min(ADIANTO_MAX, visivel - pos)); // não volta o que já foi mostrado
+    if (recomecou || pulou) historico.length = 0;
+    // enquanto o reconhecimento trabalhava, ele continuou falando
+    const agoraEm = Math.min(palavras.length, pos + (falando() ? atrasoVoz : atrasoVoz * 0.4) * (ritmoAtual() / 60));
+    est = recomecou || pulou || !ultimoCasamento || Math.abs(agoraEm - est) > 6 ? agoraEm : est + (agoraEm - est) * 0.6;
     registrarRitmo(pos);
-    ultimoCasamento = performance.now();
+    ultimoCasamento = performance.now(); seguraAte = 0;
     leuDesdeVolta = true;
-    pintar(); mirar();
   }
   if (pos >= palavras.length) { mostrarAviso('Fim ✓'); }
 }
@@ -465,27 +529,83 @@ function reamostrar(x, de) {
 //    sim, pedacinho não picota as palavras e o reconhecimento se perde).
 const FILA_MAX = 1.5, FILA_VOLTA = 0.3, FILA_SILENCIO = 0.5, CALADO_MAX = 0.6;
 let vEnv = 0, vResp = 0, vDescartados = 0, atrasoVoz = 0.4, pulando = false, avisouLento = false;
-let piso = 0.004, calado = 0, guardaSil = [], falaAberta = false;
+let calado = 0, guardaSil = [], falaAberta = false;
+// Detector de fala. O volume sozinho não serve: com ventilador ligado, a versão anterior achava que a maior
+// parte da fala era silêncio e não mandava a voz para o motor. Aqui o som é dividido em 7 faixas (grave a
+// agudo) e cada faixa é comparada com o ruído dela nos últimos 8 s. Fala = as 2 faixas mais fortes ficam pelo
+// menos 5 dB acima do próprio ruído.
+const FAIXAS = [150, 300, 500, 800, 1200, 1800, 2600, 3800], NF = 512;
+const janela = Float32Array.from({ length: NF }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (NF - 1)));
+const fRe = new Float32Array(NF), fIm = new Float32Array(NF);
+function fft() {
+  for (let i = 1, j = 0; i < NF; i++) {
+    let bit = NF >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { const a = fRe[i]; fRe[i] = fRe[j]; fRe[j] = a; }
+  }
+  for (let len = 2; len <= NF; len <<= 1) {
+    const ang = (-2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang), meio = len >> 1;
+    for (let i = 0; i < NF; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < meio; k++) {
+        const a = i + k, b = a + meio, xr = fRe[b] * cr - fIm[b] * ci, xi = fRe[b] * ci + fIm[b] * cr;
+        fRe[b] = fRe[a] - xr; fIm[b] = fIm[a] - xi; fRe[a] += xr; fIm[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+function faixasDe(x) { // energia de cada faixa, em dB
+  const soma = new Float32Array(FAIXAS.length - 1);
+  const passos = Math.max(1, Math.min(3, Math.floor(x.length / 400)));
+  for (let q = 0; q < passos; q++) {
+    const ini = passos === 1 ? 0 : Math.round(((x.length - NF) * q) / (passos - 1));
+    fIm.fill(0);
+    for (let i = 0; i < NF; i++) fRe[i] = (x[ini + i] || 0) * janela[i];
+    fft();
+    for (let k = 4; k < NF / 2; k++) {
+      const hz = (k * TAXA) / NF;
+      for (let b = 0; b < soma.length; b++) if (hz >= FAIXAS[b] && hz < FAIXAS[b + 1]) { soma[b] += fRe[k] * fRe[k] + fIm[k] * fIm[k]; break; }
+    }
+  }
+  return soma.map((v) => 10 * Math.log10(v / passos + 3e-6));
+}
+let histFaixas = [], picoVoz = 0, folga = 0; // folga = quantos dB o som está acima do ruído agora
+function novoDetector() { histFaixas = []; picoVoz = 0; folga = 0; }
+function ehFala(x, e) {
+  const f = faixasDe(x);
+  histFaixas.push(f); if (histFaixas.length > 94) histFaixas.shift();
+  if (histFaixas.length < 4) return { fala: e > 0.004, quieto: false };
+  const q = Math.floor((histFaixas.length - 1) * 0.1);
+  const d = [];
+  for (let b = 0; b < f.length; b++) d.push(f[b] - histFaixas.map((h) => h[b]).sort((m, n) => m - n)[q]);
+  d.sort((m, n) => n - m);
+  folga = (d[0] + d[1]) / 2;
+  picoVoz = Math.max(e, picoVoz * 0.993);
+  const audivel = e > Math.max(0.0006, picoVoz * 0.035); // respiração e estalo baixinho não contam
+  return { fala: audivel && folga > 5, quieto: !audivel || folga < 3.5 };
+}
 let diag = null;
 function novoDiag() { diag = { inicio: Date.now(), audio: 0, poupado: 0, perdido: 0, somaAtraso: 0, nAtraso: 0, maxAtraso: 0 }; }
 function energia(x) { let s = 0; for (let i = 0; i < x.length; i += 2) s += x[i] * x[i]; return Math.sqrt(s / Math.ceil(x.length / 2)); }
 function enviarAudio(rec, pedaco) {
   const dur = pedaco.length / TAXA;
   const e = energia(pedaco);
-  const fala = e > Math.max(0.0015, piso * 4);
-  // piso = ruído de fundo: desce rápido, sobe devagar (e quase nada durante a fala)
-  piso = e < piso ? piso * 0.7 + e * 0.3 : fala ? piso * 0.9995 + e * 0.0005 : piso * 0.99 + e * 0.01;
-  calado = fala ? 0 : calado + dur;
+  const { fala, quieto } = ehFala(pedaco, e);
+  if (fala) ultimaFala = performance.now();
+  // na dúvida (nem fala clara, nem silêncio claro), o som vai para o motor: perder fala é pior que gastar tablet
+  calado = fala ? 0 : quieto ? calado + dur : Math.max(0, calado - dur * 0.5);
   if (diag) diag.audio += dur;
   const fila = (vEnv - vResp) * dur;
-  if (!fala && (calado > CALADO_MAX || fila > FILA_SILENCIO)) {
-    guardaSil.push(pedaco); if (guardaSil.length > 3) guardaSil.shift();
+  if (!fala && (calado > CALADO_MAX || (quieto && fila > FILA_SILENCIO))) {
+    guardaSil.push(pedaco); if (guardaSil.length > 4) guardaSil.shift();
     if (diag) diag.poupado += dur;
     if (falaAberta) { falaAberta = false; vEnv++; try { rec.retrieveFinalResult(); } catch (_) { vEnv--; } }
     return;
   }
   if (fala) falaAberta = true;
-  if (fala && guardaSil.length) { const g = guardaSil; guardaSil = []; for (const p of g) mandar(rec, p); }
+  if (guardaSil.length) { const g = guardaSil; guardaSil = []; for (const p of g) mandar(rec, p); }
   mandar(rec, pedaco);
 }
 function mandar(rec, pedaco) {
@@ -526,13 +646,22 @@ function fraseFinal(frase) {
   processarOuvido(vFinais);
 }
 
+// Usa o microfone escolhido no teste. Se ele não estiver ligado agora, cai no microfone do tablet.
+async function abrirMic() {
+  const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (cfg.mic) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: cfg.mic } }, video: false }); }
+    catch (e) { if (e && e.name === 'NotAllowedError') throw e; mostrarAviso('Microfone escolhido não encontrado: usando o do tablet', 3000); }
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: base, video: false });
+}
 async function iniciarVoz() {
   const sessao = ++vSessao;
   vFinais = []; vParcial = []; decisoesVolta = []; leuDesdeVolta = true;
   // o áudio precisa nascer no toque; o resto pode esperar
   try { vCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { semVoz('Este aparelho não abriu o áudio'); return; }
   try {
-    vStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
+    vStream = await abrirMic();
   } catch (e) {
     if (sessao !== vSessao) return;
     semVoz(e && e.name === 'NotAllowedError' ? 'Microfone não autorizado' : 'Não consegui abrir o microfone');
@@ -545,7 +674,7 @@ async function iniciarVoz() {
   try { modelo = await carregarVoz(); } catch (e) { if (sessao === vSessao) semVoz('A voz não carregou (' + vErro + ')'); return; }
   if (sessao !== vSessao || !rodando || modo !== 'voz') return;
   const rec = criarReconhecedor(modelo, TAXA);
-  vRec = rec; vEnv = 0; vResp = 0; vDescartados = 0; atrasoVoz = 0.4; pulando = false; calado = 0; guardaSil = []; falaAberta = false; piso = 0.004; avisouLento = false; novoDiag();
+  vRec = rec; vEnv = 0; vResp = 0; vDescartados = 0; atrasoVoz = 0.4; pulando = false; calado = 0; guardaSil = []; falaAberta = false; novoDetector(); ultimaFala = -1e9; avisouLento = false; novoDiag();
   rec.on('result', (m) => {
     vResp++;
     if (rec !== vRec) return;
@@ -584,6 +713,62 @@ function semVoz(motivo) {
   $('semvoz-motivo').textContent = motivo + '.';
   $('semvoz').style.display = 'flex';
 }
+
+// ---------- teste do microfone ----------
+let mt = null;
+function fecharMic() {
+  if (!mt) return;
+  const m = mt; mt = null;
+  try { m.no.onaudioprocess = null; m.no.disconnect(); } catch (_) {}
+  if (m.stream) m.stream.getTracks().forEach((t) => t.stop());
+  if (m.ctx) m.ctx.close().catch(() => {});
+}
+async function testarMic() {
+  fecharMic();
+  $('mic-teste').style.display = 'flex';
+  $('mic-nota').textContent = 'Abrindo o microfone…';
+  $('mic-nivel').style.width = '0';
+  const m = { ctx: null, stream: null, no: null, folgas: [] };
+  mt = m;
+  try {
+    m.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const stream = await abrirMic();
+    if (mt !== m) { stream.getTracks().forEach((t) => t.stop()); return; }
+    m.stream = stream;
+    await m.ctx.resume();
+  } catch (_) { $('mic-nota').textContent = 'Não consegui abrir o microfone. Confira a permissão do app nas configurações do Android.'; return; }
+  const emUso = (m.stream.getAudioTracks()[0].getSettings() || {}).deviceId;
+  const lista = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  if (mt !== m) return;
+  $('mic-lista').innerHTML = '';
+  lista.forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId; o.textContent = d.label || 'Microfone ' + (i + 1); o.selected = d.deviceId === (cfg.mic || emUso);
+    $('mic-lista').appendChild(o);
+  });
+  novoDetector();
+  $('mic-nota').textContent = 'Silêncio por 3 segundos…';
+  const inicio = performance.now();
+  m.no = m.ctx.createScriptProcessor(4096, 1, 1);
+  m.no.onaudioprocess = (ev) => {
+    if (mt !== m) return;
+    const x = reamostrar(ev.inputBuffer.getChannelData(0), m.ctx.sampleRate), e = energia(x);
+    const { fala } = ehFala(x, e);
+    $('mic-nivel').style.width = Math.max(0, Math.min(100, 100 + 22 * Math.log10(e + 1e-5))) + '%';
+    $('mic-nivel').style.background = fala ? '#7cb342' : '#777';
+    if (performance.now() - inicio < 3000) return;
+    if (fala) { m.folgas.push(folga); if (m.folgas.length > 40) m.folgas.shift(); }
+    if (m.folgas.length < 12) { $('mic-nota').textContent = 'Agora fale normalmente. A barra fica verde quando o app ouve a sua voz.'; return; }
+    const meio = [...m.folgas].sort((a, b) => a - b)[Math.floor(m.folgas.length / 2)];
+    $('mic-nota').textContent = `Sua voz está ${Math.round(meio)} dB acima do ruído. ` + (meio >= 26 ? '✓ Bom para gravar.'
+      : meio >= 18 ? '⚠ Dá para usar, mas o texto pode atrasar. Aproxime o tablet ou vire o ventilador para o outro lado.'
+        : '✗ Ruído alto: desligue ou afaste o ventilador, ou use outro microfone.');
+  };
+  m.ctx.createMediaStreamSource(m.stream).connect(m.no); m.no.connect(m.ctx.destination);
+}
+$('btn-mic').onclick = testarMic;
+$('mic-lista').onchange = (e) => { cfg.mic = e.target.value === 'default' ? '' : e.target.value; salvar(); testarMic(); };
+$('mic-fechar').onclick = () => { fecharMic(); $('mic-teste').style.display = 'none'; };
 
 // ---------- controle ----------
 function status(t, erro) { const s = $('status'); s.textContent = t; s.classList.toggle('erro', !!erro); }
@@ -632,6 +817,7 @@ $('b-modo').onchange = (e) => { if (rodando) { parar(); comecar(e.target.value);
 $('b-ppm').oninput = (e) => { cfg.ppm = +e.target.value; aplicarCfg(); salvar(); };
 $('b-fonte').oninput = (e) => { cfg.fonte = +e.target.value; aplicarCfg(); salvar(); mirar(); };
 $('b-espelho').onclick = () => { cfg.espelho = !cfg.espelho; aplicarCfg(); salvar(); };
+$('b-larg').oninput = (e) => { cfg.largura = +e.target.value; aplicarCfg(); salvar(); mirar(); };
 $('b-linha').oninput = (e) => { cfg.linha = +e.target.value; aplicarCfg(); salvar(); mirar(); };
 const alternaTela = () => { if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); } else { document.documentElement.requestFullscreen().catch(() => mostrarAviso('Tela cheia não disponível aqui')); } };
 $('b-tela').onclick = alternaTela;
@@ -712,7 +898,7 @@ palco.addEventListener('click', (e) => {
   const esq = cfg.espelho ? x > 0.66 : x < 0.33, dir = cfg.espelho ? x < 0.33 : x > 0.66;
   if (esq) voltaFrase(); else if (dir) avancaFrase(); else (rodando ? parar() : comecar(modo));
 });
-window.addEventListener('resize', mirar);
+window.addEventListener('resize', () => { aplicarCfg(); mirar(); });
 
 // ---------- roteiros (cifrados com a senha, guardados no aparelho) ----------
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -805,7 +991,7 @@ function mostrarLista() {
   estado();
 }
 function prontoParaGravar() {
-  montar(); marcado = -1; pos = 0; pintar(); mirar();
+  montar(); marcado = -1; irPara(0);
   if (!guardado.ppm && ROTEIRO.ppm) { cfg.ppm = ROTEIRO.ppm; aplicarCfg(); }
   $('btn-voz').style.display = ''; $('btn-auto').style.display = ''; $('btn-ler').style.display = '';
 }
