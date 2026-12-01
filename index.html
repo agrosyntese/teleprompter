@@ -938,9 +938,48 @@ $('chave-ok').onclick = async () => {
 $('chave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('chave-ok').click(); });
 
 function brData(s) { return s ? s.slice(0, 10).split('-').reverse().join('/') : '—'; }
-// roteiros já gravados: {codigo: 'AAAA-MM-DD'}, guardado no próprio aparelho
+// data do aparelho (toISOString usa UTC e, depois das 21h, já dá o dia seguinte)
+function hojeLocal() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// marcações deste aparelho: {codigo: 'AAAA-MM-DD'} ou '' quando foi desmarcado. O que não foi mexido aqui segue o pacote (PACOTE.gravados)
 const lerGravados = () => { try { return JSON.parse(localStorage.getItem('tp-gravados') || '{}'); } catch (_) { return {}; } };
 const salvarGravados = (g) => { try { localStorage.setItem('tp-gravados', JSON.stringify(g)); } catch (_) {} };
+const gravadoEm = (g, cod) => (Object.prototype.hasOwnProperty.call(g, cod) ? g[cod] : ((PACOTE.gravados || {})[cod] || ''));
+// código curto que o painel entende: gravado--R05-20261125--R21-0 (0 = desmarcado)
+function codigoPainel(g) {
+  const partes = Object.keys(g).filter((c) => /^[A-Za-z0-9-]+$/.test(c)).sort().map((c) => c + '-' + (g[c] ? g[c].replace(/-/g, '') : '0'));
+  return partes.length ? 'gravado--' + partes.join('--') : '';
+}
+// abre o painel com as marcações (o Victor confirma lá) e copia o código, para colar se o painel abrir sem elas
+function blocoPainel(gravados) {
+  const cx = document.createElement('div');
+  cx.style.cssText = 'display:flex;flex-direction:column;gap:.4rem;align-items:stretch;margin:1rem 0 .4rem';
+  if (!/^https:\/\/claude\.ai\//.test(PACOTE.painel || '')) return { cx, pinta() {} };
+  const a = document.createElement('a');
+  a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.style.cssText = 'display:block;text-align:center;text-decoration:none;background:#333;color:#fff;font-weight:800;font-size:17px;padding:.8rem 1rem;border-radius:12px';
+  a.textContent = '📤 Enviar marcações ao painel';
+  const nota = document.createElement('p');
+  nota.style.cssText = 'font-size:14px';
+  const enviado = () => { try { return localStorage.getItem('tp-enviado') || ''; } catch (_) { return ''; } };
+  const pinta = () => {
+    const cod = codigoPainel(gravados);
+    cx.style.display = cod ? 'flex' : 'none';
+    a.href = PACOTE.painel + (cod ? '#' + cod : '');
+    nota.textContent = enviado() === cod
+      ? 'O painel já foi aberto com estas marcações. Se você não confirmou lá, toque de novo.'
+      : 'Há marcações novas. Com internet, toque no botão e confirme no painel.';
+  };
+  a.onclick = (e) => {
+    const cod = codigoPainel(gravados);
+    if (!navigator.onLine) { e.preventDefault(); nota.textContent = 'Sem internet agora. As marcações continuam guardadas aqui: envie quando tiver sinal.'; return; }
+    try { if (navigator.clipboard) navigator.clipboard.writeText(cod).catch(() => {}); } catch (_) {}
+    try { localStorage.setItem('tp-enviado', cod); } catch (_) {}
+    setTimeout(pinta, 0);
+  };
+  cx.append(a, nota);
+  pinta();
+  return { cx, pinta };
+}
 function mostrarLista() {
   ROTEIRO = null;
   $('btn-voz').style.display = 'none'; $('btn-auto').style.display = 'none'; $('btn-ler').style.display = 'none'; $('btn-trocar').style.display = 'none';
@@ -953,6 +992,7 @@ function mostrarLista() {
   cab.textContent = 'Ordem de gravação (marque “Gravado” quando gravar)';
   lista.appendChild(cab);
   const gravados = lerGravados();
+  const painel = blocoPainel(gravados);
   PACOTE.roteiros.forEach((item, n) => {
     const linha = document.createElement('div');
     linha.style.cssText = 'display:flex;gap:.6rem;align-items:center';
@@ -960,9 +1000,10 @@ function mostrarLista() {
     b.className = 'sec';
     b.style.cssText = 'flex:1;text-align:left;font-size:17px;padding:.8rem 1rem';
     const pinta = () => {
-      b.textContent = `${gravados[item.codigo] ? '✓ ' : ''}${n + 1}. ${item.titulo}  ·  ~${item.minutos} min`;
-      b.style.opacity = gravados[item.codigo] ? '.55' : '';
-      data.textContent = gravados[item.codigo] ? brData(gravados[item.codigo]) : '';
+      const em = gravadoEm(gravados, item.codigo);
+      b.textContent = `${em ? '✓ ' : ''}${n + 1}. ${item.titulo}  ·  ~${item.minutos} min`;
+      b.style.opacity = em ? '.55' : '';
+      data.textContent = em ? brData(em) : '';
     };
     b.onclick = () => {
       ROTEIRO = item.roteiro;
@@ -975,12 +1016,12 @@ function mostrarLista() {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.style.cssText = 'width:24px;height:24px';
-    cb.checked = !!gravados[item.codigo];
+    cb.checked = !!gravadoEm(gravados, item.codigo);
     const data = document.createElement('span');
     data.style.cssText = 'font-size:12px;color:#888';
     cb.onchange = () => {
-      if (cb.checked) gravados[item.codigo] = new Date().toISOString().slice(0, 10); else delete gravados[item.codigo];
-      salvarGravados(gravados); pinta();
+      gravados[item.codigo] = cb.checked ? hojeLocal() : '';
+      salvarGravados(gravados); pinta(); painel.pinta();
     };
     lab.append(cb, document.createTextNode('Gravado'), data);
     linha.append(b, lab);
@@ -988,6 +1029,7 @@ function mostrarLista() {
     pinta();
   });
   if (!PACOTE.roteiros.length) lista.innerHTML = '<p>Nenhum roteiro ainda.</p>';
+  lista.appendChild(painel.cx);
   estado();
 }
 function prontoParaGravar() {
