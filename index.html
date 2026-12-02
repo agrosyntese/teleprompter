@@ -15,12 +15,12 @@
   #palco { position: fixed; inset: 0; overflow-y: scroll; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   #palco::-webkit-scrollbar { display: none; }
   body.espelho #texto { transform: scaleX(-1); }
-  #texto { width: var(--larg); margin: 0 auto; padding: var(--guia) 0 95vh; overflow-wrap: break-word; font-size: var(--fonte); line-height: var(--linha); font-weight: 600; }
+  #texto { width: var(--larg); margin: 0 auto; padding: var(--guia) 0 95vh; overflow-wrap: normal; word-break: normal; hyphens: manual; font-size: var(--fonte); line-height: var(--linha); font-weight: 600; }
   .bloco { font-size: .38em; letter-spacing: .12em; text-transform: uppercase; color: #5fb3a8; margin: 1.6em 0 .4em; font-weight: 700; }
   .par { margin: 0 0 .9em; }
   .pers { display: inline-block; font-size: .42em; vertical-align: middle; background: #c99a2e; color: #000; border-radius: .4em; padding: .1em .5em; margin-right: .4em; font-weight: 800; }
   .par.personagem .w { color: #ffd77a; }
-  .w { transition: color .15s; }
+  .w { transition: color .15s; white-space: nowrap; } /* palavra nunca se parte no meio ("desenvolviment/o") */
   .w.lido { color: #6b6b6b; }
   .par.personagem .w.lido { color: #7a6a3e; }
   .w.atual { color: #fff; text-decoration: underline; text-decoration-color: #7cb342; text-decoration-thickness: .08em; text-underline-offset: .15em; }
@@ -82,7 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
-  <p style="font-size:13px;color:#7cb342;margin:0">versão 01/12-C · faixa de leitura no topo</p>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão 02/12 · faixa de leitura mais abaixo</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -194,6 +194,7 @@ function montar() {
     alvo.appendChild(par);
   }
   linhas = null; marcado = -1;
+  ajustarLarg();
 }
 
 // ---------- estado ----------
@@ -201,19 +202,26 @@ const guardado = (() => { try { return JSON.parse(localStorage.getItem('tp-cfg')
 const fontePadrao = Math.round(Math.min(72, Math.max(32, window.innerWidth / 17))); // ~8 a 10 palavras por linha no tablet deitado
 const deitado = window.innerWidth > window.innerHeight;
 function alturaGuia() { return Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 0.55 + 8); }
-const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 2, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
-// 01/12: a linha de leitura fica colada no topo da tela, com o que vem depois logo abaixo (vale uma vez; depois o ajuste "Altura" manda)
-if (cfg.versaoLinha !== 3) { cfg.versaoLinha = 3; cfg.linha = 2; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
+const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 22, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
+// 02/12: no topo, a palavra subia e sumia antes de ele terminar de ler. A faixa desce um pouco, deixando umas
+// duas linhas já lidas à vista (vale uma vez; depois o ajuste "Altura" manda)
+if (cfg.versaoLinha !== 4) { cfg.versaoLinha = 4; cfg.linha = 22; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
 let pos = 0;              // próxima palavra a ser falada
 let modo = 'voz';
 let rodando = false;
 let linhas = null;        // medida das linhas na tela (refeita quando a letra, a largura ou a tela mudam)
 const salvar = () => { try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} };
+// A coluna nunca fica mais estreita que a palavra mais comprida do roteiro: assim nenhuma palavra se parte.
+function ajustarLarg() {
+  let m = 0;
+  for (const p of palavras) { const w = p.el.offsetWidth; if (w > m) m = w; }
+  document.documentElement.style.setProperty('--larg', m ? `max(${cfg.largura}vw, ${Math.ceil(m) + 4}px)` : cfg.largura + 'vw');
+}
 function aplicarCfg() {
   document.documentElement.style.setProperty('--fonte', cfg.fonte + 'px');
   document.body.classList.toggle('espelho', !!cfg.espelho);
   document.documentElement.style.setProperty('--guia', Math.round(alturaGuia()) + 'px');
-  document.documentElement.style.setProperty('--larg', cfg.largura + 'vw');
+  ajustarLarg();
   $('b-larg').value = cfg.largura;
   linhas = null;
   $('b-fonte').value = cfg.fonte; $('b-linha').value = cfg.linha; $('b-ppm').value = cfg.ppm; $('ppm-v').textContent = cfg.ppm + ' ppm';
@@ -297,15 +305,15 @@ let ultimoParcial = -1e9; // última vez que o motor mudou o que está ouvindo
 const falando = () => { const t = performance.now(); return t - ultimaFala < 450 || t - ultimoParcial < 900; };
 // Sem reconhecimento novo, mas com ele falando, o texto continua no ritmo dele: até LIVRE_CHEIO palavras na
 // velocidade normal e depois mais devagar, até parar em LIVRE_MAX. Quando ele se cala, o texto para.
-const LIVRE_CHEIO = 14, LIVRE_MAX = 24;
-const DIANTEIRA = 0.7; // os olhos vão um pouco à frente da boca
+const LIVRE_CHEIO = 3, LIVRE_MAX = 7; // 02/12: com 14/24 o texto corria na frente dele
+const DIANTEIRA = 0; // 02/12: era 0,7; a palavra passava antes de ele falar
 function andarVoz(dt) {
   const agora = performance.now(), fala = falando();
   if (fala) relogioFala += dt;
   let v = 0;
   if (fala && agora > seguraAte && (ultimoCasamento || pos > 0)) {
     const frente = est - pos;
-    v = (ritmoAtual() / 60) * Math.max(0, Math.min(1, (LIVRE_MAX - frente) / (LIVRE_MAX - LIVRE_CHEIO)));
+    v = 0.85 * (ritmoAtual() / 60) * Math.max(0, Math.min(1, (LIVRE_MAX - frente) / (LIVRE_MAX - LIVRE_CHEIO))); // um pouco abaixo do ritmo dele: melhor esperar do que correr
     est = Math.min(palavras.length, est + v * dt);
   }
   const erro = est + (ultimoCasamento ? DIANTEIRA : 0) - cursor;
@@ -313,7 +321,7 @@ function andarVoz(dt) {
   else {
     let vel = v + erro * 2.5;
     if (erro > -4) vel = Math.max(0, vel); // um pouco adiantado: espera, sem andar para trás
-    cursor += Math.min(vel, 9) * dt;
+    cursor += Math.min(vel, 5) * dt; // no máximo 5 palavras/s para alcançar: sem disparadas
   }
   cursor = Math.max(0, Math.min(palavras.length, cursor));
 }
@@ -454,10 +462,11 @@ function processarOuvido(lista) {
     pos = Math.max(0, Math.min(j + 1, palavras.length));
     if (recomecou || pulou) historico.length = 0;
     // enquanto o reconhecimento trabalhava, ele continuou falando
-    const agoraEm = Math.min(palavras.length, pos + (falando() ? atrasoVoz : atrasoVoz * 0.4) * (ritmoAtual() / 60));
+    const agoraEm = Math.min(palavras.length, pos + (falando() ? atrasoVoz * 0.7 : atrasoVoz * 0.3) * (ritmoAtual() / 60));
     // texto um pouco à frente do que o motor confirmou: mantém (o motor chega atrasado); só corrige se errou feio
     const dif = agoraEm - est;
-    est = recomecou || pulou || !ultimoCasamento || Math.abs(dif) > 6 ? agoraEm : dif > 0 ? est + dif * 0.8 : dif < -3 ? est + dif * 0.5 : est;
+    // à frente do que ele falou: o texto espera (a rolagem não recua por pouca diferença, só para de andar)
+    est = recomecou || pulou || !ultimoCasamento || Math.abs(dif) > 6 ? agoraEm : dif > 0 ? est + dif * 0.8 : dif < -1 ? est + dif * 0.7 : est;
     registrarRitmo(pos);
     ultimoCasamento = performance.now(); seguraAte = 0;
     leuDesdeVolta = true;
