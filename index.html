@@ -24,7 +24,7 @@
   .w.lido { color: #6b6b6b; }
   .par.personagem .w.lido { color: #7a6a3e; }
   .w.atual { color: #fff; text-decoration: underline; text-decoration-color: #7cb342; text-decoration-thickness: .08em; text-underline-offset: .15em; }
-  body.gravando .w.atual { text-decoration: none; }
+  .w.atual { background: rgba(124,179,66,.22); border-radius: .15em; }
   #guia { position: fixed; left: calc(50% - var(--larg) / 2 - 1.5vw); right: calc(50% - var(--larg) / 2 - 1.5vw); top: calc(var(--guia) - .2em); height: calc(var(--fonte) * var(--linha) + .4em); border-top: 2px solid rgba(124,179,66,.35); border-bottom: 2px solid rgba(124,179,66,.35); pointer-events: none; }
   #barra { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem calc(.6rem + env(safe-area-inset-bottom)); background: rgba(20,20,20,.92); font-size: 15px; transition: opacity .4s; z-index: 5; }
   body.gravando #barra { opacity: .08; }
@@ -199,7 +199,9 @@ function montar() {
 const guardado = (() => { try { return JSON.parse(localStorage.getItem('tp-cfg') || '{}'); } catch (_) { return {}; } })();
 const fontePadrao = Math.round(Math.min(72, Math.max(32, window.innerWidth / 17))); // ~8 a 10 palavras por linha no tablet deitado
 const deitado = window.innerWidth > window.innerHeight;
-const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 12, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
+const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 8, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
+// 01/12: a linha de leitura sobe para o alto da tela, com o que vem depois logo abaixo (vale uma vez; depois o ajuste "Altura" manda)
+if (cfg.versaoLinha !== 2) { cfg.versaoLinha = 2; cfg.linha = 8; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
 let pos = 0;              // próxima palavra a ser falada
 let modo = 'voz';
 let rodando = false;
@@ -227,8 +229,9 @@ let marcado = -1;
 //   cursor = o que está na linha de leitura; persegue o "est" sem trancos (tem fração de palavra)
 let cursor = 0, est = 0, ultimoCasamento = 0, seguraAte = 0;
 function posExibida() { return Math.max(0, Math.min(palavras.length, Math.floor(cursor))); }
+function posFalada() { return Math.max(0, Math.min(palavras.length, Math.floor(modo === 'voz' ? est : cursor))); }
 function pintar() {
-  const ate = posExibida();
+  const ate = posFalada();
   if (ate === marcado) return;
   const a = marcado < 0 ? 0 : Math.min(marcado, ate), b = marcado < 0 ? palavras.length : Math.max(marcado, ate);
   for (let i = Math.max(0, a - 2); i < Math.min(palavras.length, b + 1); i++) {
@@ -288,10 +291,11 @@ function registrarRitmo(p) {
   }
 }
 const ritmoAtual = () => Math.max(110, Math.min(260, ritmo || cfg.ppm * 1.12));
-const falando = () => performance.now() - ultimaFala < 320;
+let ultimoParcial = -1e9; // última vez que o motor mudou o que está ouvindo
+const falando = () => { const t = performance.now(); return t - ultimaFala < 450 || t - ultimoParcial < 900; };
 // Sem reconhecimento novo, mas com ele falando, o texto continua no ritmo dele: até LIVRE_CHEIO palavras na
 // velocidade normal e depois mais devagar, até parar em LIVRE_MAX. Quando ele se cala, o texto para.
-const LIVRE_CHEIO = 9, LIVRE_MAX = 18;
+const LIVRE_CHEIO = 14, LIVRE_MAX = 24;
 const DIANTEIRA = 0.7; // os olhos vão um pouco à frente da boca
 function andarVoz(dt) {
   const agora = performance.now(), fala = falando();
@@ -449,7 +453,9 @@ function processarOuvido(lista) {
     if (recomecou || pulou) historico.length = 0;
     // enquanto o reconhecimento trabalhava, ele continuou falando
     const agoraEm = Math.min(palavras.length, pos + (falando() ? atrasoVoz : atrasoVoz * 0.4) * (ritmoAtual() / 60));
-    est = recomecou || pulou || !ultimoCasamento || Math.abs(agoraEm - est) > 6 ? agoraEm : est + (agoraEm - est) * 0.6;
+    // texto um pouco à frente do que o motor confirmou: mantém (o motor chega atrasado); só corrige se errou feio
+    const dif = agoraEm - est;
+    est = recomecou || pulou || !ultimoCasamento || Math.abs(dif) > 6 ? agoraEm : dif > 0 ? est + dif * 0.8 : dif < -3 ? est + dif * 0.5 : est;
     registrarRitmo(pos);
     ultimoCasamento = performance.now(); seguraAte = 0;
     leuDesdeVolta = true;
@@ -611,7 +617,7 @@ function enviarAudio(rec, pedaco) {
 function mandar(rec, pedaco) {
   const dur = pedaco.length / TAXA;
   const fila = (vEnv - vResp) * dur;
-  atrasoVoz = 0.35 + Math.max(0, fila); // ~0,35 s é o atraso próprio do reconhecimento
+  atrasoVoz = 0.5 + Math.max(0, fila); // ~0,5 s é o atraso próprio do reconhecimento no tablet
   if (diag) { diag.somaAtraso += atrasoVoz; diag.nAtraso++; if (atrasoVoz > diag.maxAtraso) diag.maxAtraso = atrasoVoz; }
   if (!pulando && fila > FILA_MAX) pulando = true;
   else if (pulando && fila < FILA_VOLTA) pulando = false;
@@ -686,6 +692,7 @@ async function iniciarVoz() {
     const novo = tokens((m.result && m.result.partial) || '');
     if (novo.join(' ') === vParcial.join(' ')) return;
     vParcial = novo;
+    if (novo.length) ultimoParcial = performance.now();
     ouvirVosk();
   });
   const fonte = vCtx.createMediaStreamSource(vStream);
