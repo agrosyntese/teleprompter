@@ -1,19 +1,19 @@
 // Guarda o app no aparelho para funcionar sem internet.
 // Página e roteiros: tenta a internet primeiro (para pegar o que é novo) e cai no guardado se não houver sinal.
 // Motor e modelo de voz: usa o guardado (não mudam; versão nova = nome de arquivo novo).
-const CACHE = 'tp-app-v2';
+const CACHE = 'tp-app-v3';
 const BASE = ['./', 'index.html', 'vosk-0.0.8.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'roteiros.dat'];
 const SEMPRE_NOVO = /(\/|index\.html|roteiros\.dat|manifest\.webmanifest)$/;
 const ESPERA_REDE = 4000; // sinal fraco na roça: depois de 4 s usa o guardado
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k.startsWith('tp-app-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -27,10 +27,12 @@ function comPrazo(p, ms) {
 
 async function redePrimeiro(req) {
   const c = await caches.open(CACHE);
+  // a página nova fica guardada mesmo quando chega depois do prazo: na próxima abertura ela já aparece
+  const chave = req.mode === 'navigate' ? 'index.html' : req;
+  const rede = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-store' })
+    .then((r) => { if (r.ok) c.put(chave, r.clone()); return r; });
   try {
-    const r = await comPrazo(fetch(req, { cache: 'no-store' }), ESPERA_REDE);
-    if (r.ok) c.put(req.mode === 'navigate' ? 'index.html' : req, r.clone());
-    return r;
+    return await comPrazo(rede, ESPERA_REDE);
   } catch (_) {
     const guardado = await c.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true });
     if (guardado) return guardado;

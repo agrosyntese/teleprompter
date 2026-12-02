@@ -82,7 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
-  <p style="font-size:13px;color:#7cb342;margin:0">versão de 01/12 · faixa de leitura no topo</p>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão 01/12-C · faixa de leitura no topo</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -1100,7 +1100,12 @@ async function iniciar() {
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
 }
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { swPronto = true; estado(); }).catch(() => {});
+  // quando entra uma versão nova do app, recarrega uma vez (fora da gravação) para ela já aparecer
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    try { if (rodando || sessionStorage.getItem('tp-recarregou')) return; sessionStorage.setItem('tp-recarregou', '1'); } catch (_) { return; }
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => { swPronto = true; estado(); }).catch(() => {});
 }
 iniciar();
 </script>
