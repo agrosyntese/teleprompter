@@ -25,7 +25,7 @@
   .par.personagem .w.lido { color: #7a6a3e; }
   .w.atual { color: #fff; text-decoration: underline; text-decoration-color: #7cb342; text-decoration-thickness: .08em; text-underline-offset: .15em; }
   .w.atual { background: rgba(124,179,66,.22); border-radius: .15em; }
-  #guia { position: fixed; left: calc(50% - var(--larg) / 2 - 1.5vw); right: calc(50% - var(--larg) / 2 - 1.5vw); top: calc(var(--guia) - .2em); height: calc(var(--fonte) * var(--linha) + .4em); border-top: 2px solid rgba(124,179,66,.35); border-bottom: 2px solid rgba(124,179,66,.35); pointer-events: none; }
+  #guia { position: fixed; left: calc(50% - var(--larg) / 2 - 1.5vw); right: calc(50% - var(--larg) / 2 - 1.5vw); top: calc(var(--guia) - var(--fonte) * var(--linha) * .5 - .1em); height: calc(var(--fonte) * var(--linha) * 2 + .2em); border-top: 2px solid rgba(124,179,66,.35); border-bottom: 2px solid rgba(124,179,66,.35); pointer-events: none; }
   #barra { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem calc(.6rem + env(safe-area-inset-bottom)); background: rgba(20,20,20,.92); font-size: 15px; transition: opacity .4s; z-index: 5; }
   body.gravando #barra { opacity: .08; }
   body.gravando #barra:hover, body.gravando #barra:focus-within { opacity: 1; }
@@ -82,6 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão de 01/12 · faixa de leitura no topo</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -114,7 +115,7 @@
   <label>Velocidade <input id="b-ppm" type="range" min="90" max="220" step="2"><span id="ppm-v"></span></label>
   <label>Letra <input id="b-fonte" type="range" min="28" max="120" step="2"></label>
   <label title="Coluna mais estreita: os olhos andam menos">Largura <input id="b-larg" type="range" min="26" max="90" step="2"></label>
-  <label title="Altura da linha de leitura: deixe na altura da câmera">Altura <input id="b-linha" type="range" min="4" max="85" step="1"></label>
+  <label title="Altura da linha de leitura: deixe na altura da câmera">Altura <input id="b-linha" type="range" min="1" max="85" step="1"></label>
   <button id="b-tela" title="Tela cheia">⛶ Tela cheia</button>
   <button id="b-espelho" title="Espelhar para o vidro do teleprompter">⇋ Espelho</button>
   <button id="b-topo" title="Voltar ao início">⤒ Início</button>
@@ -199,9 +200,10 @@ function montar() {
 const guardado = (() => { try { return JSON.parse(localStorage.getItem('tp-cfg') || '{}'); } catch (_) { return {}; } })();
 const fontePadrao = Math.round(Math.min(72, Math.max(32, window.innerWidth / 17))); // ~8 a 10 palavras por linha no tablet deitado
 const deitado = window.innerWidth > window.innerHeight;
-const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 8, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
-// 01/12: a linha de leitura sobe para o alto da tela, com o que vem depois logo abaixo (vale uma vez; depois o ajuste "Altura" manda)
-if (cfg.versaoLinha !== 2) { cfg.versaoLinha = 2; cfg.linha = 8; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
+function alturaGuia() { return Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 0.55 + 8); }
+const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 2, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
+// 01/12: a linha de leitura fica colada no topo da tela, com o que vem depois logo abaixo (vale uma vez; depois o ajuste "Altura" manda)
+if (cfg.versaoLinha !== 3) { cfg.versaoLinha = 3; cfg.linha = 2; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
 let pos = 0;              // próxima palavra a ser falada
 let modo = 'voz';
 let rodando = false;
@@ -210,7 +212,7 @@ const salvar = () => { try { localStorage.setItem('tp-cfg', JSON.stringify(cfg))
 function aplicarCfg() {
   document.documentElement.style.setProperty('--fonte', cfg.fonte + 'px');
   document.body.classList.toggle('espelho', !!cfg.espelho);
-  document.documentElement.style.setProperty('--guia', Math.round(Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 1.2)) + 'px');
+  document.documentElement.style.setProperty('--guia', Math.round(alturaGuia()) + 'px');
   document.documentElement.style.setProperty('--larg', cfg.largura + 'vw');
   $('b-larg').value = cfg.largura;
   linhas = null;
@@ -243,7 +245,7 @@ function pintar() {
 }
 const palco = $('palco');
 let alvoScroll = 0;
-const alturaGuia = () => Math.max(window.innerHeight * (cfg.linha / 100), cfg.fonte * 1.4 * 1.2);
+
 function medirLinhas() {
   linhas = [];
   let u = null;
