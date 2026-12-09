@@ -82,7 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
-  <p style="font-size:13px;color:#7cb342;margin:0">versão 02/12 · faixa de leitura mais abaixo</p>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão 09/12 · voz acerta mais e troca de roteiro sem travar</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -97,7 +97,7 @@
   <button id="btn-voz">🎙 Começar com a voz</button>
   <button id="btn-auto" class="sec">▶ Rolagem automática (sem voz)</button>
   <button id="btn-trocar" class="sec" style="display:none">☰ Outro roteiro</button>
-  <label id="opcoes"><input id="op-vocab" type="checkbox" style="width:18px;height:18px"> Voz leve: ouvir só as palavras do roteiro (mais rápida no tablet)</label>
+  <label id="opcoes"><input id="op-vocab" type="checkbox" style="width:18px;height:18px"> Voz do roteiro: o motor espera as frases do texto (mais acerto; deixe ligado)</label>
   <div id="estado"></div>
   <button id="btn-atualizar" class="sec">🔄 Buscar roteiros novos</button>
   <p style="font-size:13px;color:#777">Teclado, passador de slides ou controle Bluetooth (a tecla recebida aparece no canto de cima): <kbd>espaço</kbd> ou <kbd>Enter</kbd> pausa · <kbd>←</kbd>/<kbd>→</kbd> ou <kbd>PgUp</kbd>/<kbd>PgDn</kbd> frase anterior/próxima · <kbd>↑</kbd>/<kbd>↓</kbd> velocidade · <kbd>M</kbd> espelho · <kbd>+</kbd>/<kbd>−</kbd> letra. Gravando, toque: lado esquerdo volta, lado direito avança, meio pausa. Parado: role livre e toque numa frase para começar dali.</p>
@@ -194,6 +194,8 @@ function montar() {
     alvo.appendChild(par);
   }
   linhas = null; marcado = -1;
+  ultimoCasamento = 0; seguraAte = 0; historico.length = 0; avisouFim = false;
+  vFinais = []; vParcial = []; decisoesVolta = [];
   ajustarLarg();
 }
 
@@ -205,6 +207,7 @@ function alturaGuia() { return Math.max(window.innerHeight * (cfg.linha / 100), 
 const cfg = Object.assign({ fonte: fontePadrao, espelho: false, linha: 22, ppm: 154, vozLeve: true, largura: deitado ? 50 : 80, mic: '' }, guardado);
 // 02/12: no topo, a palavra subia e sumia antes de ele terminar de ler. A faixa desce um pouco, deixando umas
 // duas linhas já lidas à vista (vale uma vez; depois o ajuste "Altura" manda)
+if (cfg.versaoVoz !== 1) { cfg.versaoVoz = 1; cfg.vozLeve = true; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
 if (cfg.versaoLinha !== 4) { cfg.versaoLinha = 4; cfg.linha = 22; try { localStorage.setItem('tp-cfg', JSON.stringify(cfg)); } catch (_) {} }
 let pos = 0;              // próxima palavra a ser falada
 let modo = 'voz';
@@ -411,7 +414,7 @@ function casar(cauda) {
   }
   return melhor;
 }
-let ultimaBuscaLonge = 0;
+let ultimaBuscaLonge = 0, avisouFim = false;
 
 // Comandos de voz. O motor às vezes entende "volte" ou "voltar": vale como "volta". ("volto" fica de fora: o
 // motor completo confunde com "Galvão".) "Passa" e "próximo" pulam para a frase seguinte.
@@ -471,7 +474,8 @@ function processarOuvido(lista) {
     ultimoCasamento = performance.now(); seguraAte = 0;
     leuDesdeVolta = true;
   }
-  if (pos >= palavras.length) { mostrarAviso('Fim ✓'); }
+  if (pos >= palavras.length) { if (!avisouFim) { avisouFim = true; mostrarAviso('Fim ✓', 2500); } }
+  else if (pos < palavras.length - 10) avisouFim = false;
 }
 
 // ---------- voz offline (Vosk) ----------
@@ -508,12 +512,17 @@ function carregarVoz() {
   return vCarregando;
 }
 
+// 09/12: só as palavras soltas, o motor acertava ~60% da fala (as curtas sumiam). Com os trechos de 3 palavras
+// do roteiro, ele espera a sequência do texto e acerta ~80-87% (teste com a gravação do R17, com e sem
+// ventilador), com o mesmo gasto do tablet. As palavras soltas continuam: fala fora do texto, gagueira e comandos.
 function vocabulario() {
   const set = new Set([COMANDO, ...COMANDOS_FALADOS, '[unk]', ...NUMEROS]);
+  const seq = [];
   for (const p of ROTEIRO.pars) {
     if (p.tipo !== 'fala') continue;
-    for (const w of p.texto.toLowerCase().split(/[^\p{L}]+/u)) if (w) set.add(w);
+    for (const w of p.texto.toLowerCase().split(/[^\p{L}]+/u)) if (w) { set.add(w); seq.push(w); }
   }
+  for (let i = 0; i + 2 < seq.length; i++) set.add(seq[i] + ' ' + seq[i + 1] + ' ' + seq[i + 2]);
   return [...set];
 }
 function criarReconhecedor(modelo, taxa) {
@@ -672,20 +681,45 @@ async function abrirMic() {
   }
   return navigator.mediaDevices.getUserMedia({ audio: base, video: false });
 }
+// 09/12: o microfone e o áudio abrem uma vez e ficam abertos enquanto o app está na frente. Antes, cada pausa e
+// cada troca de roteiro fechava e reabria tudo; no Android isso deixava o áudio lento ou mudo até fechar o app.
+// Pausar ou trocar de roteiro agora só troca o reconhecedor (rápido).
+let vAudioPronto = null;
+function fecharAudio() {
+  vAudioPronto = null;
+  if (vNode) { try { vNode.onaudioprocess = null; vNode.disconnect(); } catch (_) {} vNode = null; }
+  if (vStream) { vStream.getTracks().forEach((t) => t.stop()); vStream = null; }
+  if (vCtx) { vCtx.close().catch(() => {}); vCtx = null; }
+}
+function abrirAudio() {
+  if (vAudioPronto) return vAudioPronto;
+  let ctx;
+  // o áudio precisa nascer no toque; o resto pode esperar
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { return Promise.reject(new Error('Este aparelho não abriu o áudio')); }
+  vCtx = ctx;
+  const p = abrirMic().then(async (stream) => {
+    if (vCtx !== ctx) { stream.getTracks().forEach((t) => t.stop()); throw new Error('cancelado'); }
+    vStream = stream;
+    // microfone desconectado (receptor tirado do tablet): na próxima vez abre de novo
+    stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => { if (vStream === stream) fecharAudio(); }));
+    try { await ctx.resume(); } catch (_) {}
+    const fonte = ctx.createMediaStreamSource(stream);
+    vNode = ctx.createScriptProcessor(4096, 1, 1);
+    vNode.onaudioprocess = (ev) => { const r = vRec; if (r) enviarAudio(r, reamostrar(ev.inputBuffer.getChannelData(0), ctx.sampleRate)); };
+    fonte.connect(vNode); vNode.connect(ctx.destination);
+  }, (e) => { throw new Error(e && e.name === 'NotAllowedError' ? 'Microfone não autorizado' : 'Não consegui abrir o microfone'); });
+  vAudioPronto = p;
+  p.catch(() => { if (vAudioPronto === p) fecharAudio(); });
+  return p;
+}
+// com o app em segundo plano o microfone é liberado (a câmera ou outro app podem precisar dele)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !rodando) fecharAudio(); });
 async function iniciarVoz() {
   const sessao = ++vSessao;
   vFinais = []; vParcial = []; decisoesVolta = []; leuDesdeVolta = true;
-  // o áudio precisa nascer no toque; o resto pode esperar
-  try { vCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { semVoz('Este aparelho não abriu o áudio'); return; }
-  try {
-    vStream = await abrirMic();
-  } catch (e) {
-    if (sessao !== vSessao) return;
-    semVoz(e && e.name === 'NotAllowedError' ? 'Microfone não autorizado' : 'Não consegui abrir o microfone');
-    return;
-  }
+  try { await abrirAudio(); } catch (e) { if (sessao === vSessao) semVoz(e.message); return; }
   if (sessao !== vSessao) return;
-  try { await vCtx.resume(); } catch (_) {}
+  if (vCtx && vCtx.state !== 'running') { try { await vCtx.resume(); } catch (_) {} }
   if (!vModelo) status('🎙 preparando a voz…');
   let modelo;
   try { modelo = await carregarVoz(); } catch (e) { if (sessao === vSessao) semVoz('A voz não carregou (' + vErro + ')'); return; }
@@ -697,6 +731,7 @@ async function iniciarVoz() {
     if (rec !== vRec) return;
     fraseFinal(tokens((m.result && m.result.text) || ''));
   });
+  rec.on('error', () => { vResp++; }); // resposta com erro também sai da fila (senão a fila parece cheia para sempre)
   rec.on('partialresult', (m) => {
     vResp++;
     if (rec !== vRec) return;
@@ -706,20 +741,15 @@ async function iniciarVoz() {
     if (novo.length) ultimoParcial = performance.now();
     ouvirVosk();
   });
-  const fonte = vCtx.createMediaStreamSource(vStream);
-  vNode = vCtx.createScriptProcessor(4096, 1, 1);
-  vNode.onaudioprocess = (ev) => { if (vRec === rec) enviarAudio(rec, reamostrar(ev.inputBuffer.getChannelData(0), vCtx.sampleRate)); };
-  fonte.connect(vNode); vNode.connect(vCtx.destination);
   reconhecendo = true;
   status('🎙 ouvindo');
 }
 function pararVoz() {
   vSessao++;
   salvarDiag();
-  if (vNode) { try { vNode.onaudioprocess = null; vNode.disconnect(); } catch (_) {} vNode = null; }
+  // o microfone continua aberto (fecharAudio fecha); o áudio que chega sem reconhecedor é ignorado
+  pulando = false; guardaSil = []; falaAberta = false;
   if (vRec) { const r = vRec; vRec = null; try { r.remove(); } catch (_) {} }
-  if (vStream) { vStream.getTracks().forEach((t) => t.stop()); vStream = null; }
-  if (vCtx) { vCtx.close().catch(() => {}); vCtx = null; }
   reconhecendo = false;
 }
 
@@ -742,7 +772,7 @@ function fecharMic() {
   if (m.ctx) m.ctx.close().catch(() => {});
 }
 async function testarMic() {
-  fecharMic();
+  fecharMic(); fecharAudio();
   $('mic-teste').style.display = 'flex';
   $('mic-nota').textContent = 'Abrindo o microfone…';
   $('mic-nivel').style.width = '0';
@@ -785,7 +815,7 @@ async function testarMic() {
   m.ctx.createMediaStreamSource(m.stream).connect(m.no); m.no.connect(m.ctx.destination);
 }
 $('btn-mic').onclick = testarMic;
-$('mic-lista').onchange = (e) => { cfg.mic = e.target.value === 'default' ? '' : e.target.value; salvar(); testarMic(); };
+$('mic-lista').onchange = (e) => { cfg.mic = e.target.value === 'default' ? '' : e.target.value; salvar(); fecharAudio(); testarMic(); };
 $('mic-fechar').onclick = () => { fecharMic(); $('mic-teste').style.display = 'none'; };
 
 // ---------- controle ----------
