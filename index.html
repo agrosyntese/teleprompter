@@ -82,7 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
-  <p style="font-size:13px;color:#7cb342;margin:0">versão 15/12 · tocar para voltar ou avançar: a voz segue do ponto novo</p>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão 15/12 · falta gravar no alto, curtos e longos separados; tocar para voltar segue com a voz</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -1048,24 +1048,41 @@ function mostrarLista() {
   document.title = 'Teleprompter AgroSyntese';
   const lista = $('lista');
   lista.innerHTML = '';
-  const cab = document.createElement('p');
-  cab.style.cssText = 'margin:.4rem 0 .2rem;font-size:14px;opacity:.7;text-transform:uppercase;letter-spacing:.05em';
-  cab.textContent = 'Ordem de gravação (marque “Gravado” quando gravar)';
-  lista.appendChild(cab);
+  // 15/12/2026 (pedido do Victor): o que falta gravar fica em destaque no alto, e curtos e longos ficam separados.
+  // Dentro de cada grupo vale a ordem de gravação. Marcou "Gravado", a lista se refaz e o roteiro desce.
   const gravados = lerGravados();
   const painel = blocoPainel(gravados);
-  PACOTE.roteiros.forEach((item, n) => {
+  const pausado = (r) => /PAUSADO/i.test(r.titulo);
+  const longo = (r) => r.tipo === 'longo';
+  const titulo = (r) => r.titulo.replace(/\s*·\s*Roteiro teleprompter:?\s*/i, ' · ').replace(/PAUSADO\s*\([^)]*\)\s*·\s*/i, '')
+    .replace(/·\s*\((YouTube|Reel|Short)[^)]*\):\s*/i, '· ').replace(/\s*\((Reel|Short|YouTube)[^)]*\)\s*$/i, '')
+    .split(' · ').map((x) => x.trim()).filter(Boolean).slice(0, 2).join(' · ');
+  const secao = (texto, destaque) => {
+    const h = document.createElement('div');
+    h.style.cssText = destaque
+      ? 'margin:.6rem 0 .1rem;padding:.55rem .8rem;border-radius:10px;background:#c99a2e;color:#111;font-weight:800;font-size:17px'
+      : 'margin:1.2rem 0 0;font-size:14px;opacity:.6;text-transform:uppercase;letter-spacing:.05em';
+    h.textContent = texto;
+    lista.appendChild(h);
+  };
+  const sub = (texto, n, destaque) => {
+    const h = document.createElement('p');
+    h.style.cssText = 'margin:.5rem 0 0;font-size:14px;text-transform:uppercase;letter-spacing:.05em;' + (destaque ? 'color:#e8c766;font-weight:700' : 'opacity:.55');
+    h.textContent = `${texto} (${n})`;
+    lista.appendChild(h);
+  };
+  const linhaDe = (item, n, destaque) => {
     const linha = document.createElement('div');
     linha.style.cssText = 'display:flex;gap:.6rem;align-items:center';
     const b = document.createElement('button');
     b.className = 'sec';
-    b.style.cssText = 'flex:1;text-align:left;font-size:17px;padding:.8rem 1rem';
-    const pinta = () => {
-      const em = gravadoEm(gravados, item.codigo);
-      b.textContent = `${em ? '✓ ' : ''}${n + 1}. ${item.titulo}  ·  ~${item.minutos} min`;
-      b.style.opacity = em ? '.55' : '';
-      data.textContent = em ? brData(em) : '';
-    };
+    b.style.cssText = 'flex:1;text-align:left;font-size:17px;padding:.8rem 1rem' + (destaque ? ';border:2px solid #c99a2e;font-weight:600' : '');
+    const data = document.createElement('span');
+    data.style.cssText = 'font-size:12px;color:#888';
+    const em = gravadoEm(gravados, item.codigo);
+    b.textContent = `${em ? '✓ ' : ''}${n}. ${titulo(item)}  ·  ~${item.minutos} min`;
+    b.style.opacity = destaque ? '' : '.55';
+    data.textContent = em ? brData(em) : '';
     b.onclick = () => {
       ROTEIRO = item.roteiro;
       lista.innerHTML = '';
@@ -1077,18 +1094,32 @@ function mostrarLista() {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.style.cssText = 'width:24px;height:24px';
-    cb.checked = !!gravadoEm(gravados, item.codigo);
-    const data = document.createElement('span');
-    data.style.cssText = 'font-size:12px;color:#888';
+    cb.checked = !!em;
     cb.onchange = () => {
       gravados[item.codigo] = cb.checked ? hojeLocal() : '';
-      salvarGravados(gravados); pinta(); painel.pinta();
+      salvarGravados(gravados);
+      const rola = document.scrollingElement ? document.scrollingElement.scrollTop : 0, rolaTela = $('tela-inicio').scrollTop;
+      setTimeout(() => { mostrarLista(); if (document.scrollingElement) document.scrollingElement.scrollTop = rola; $('tela-inicio').scrollTop = rolaTela; }, 250);
     };
     lab.append(cb, document.createTextNode('Gravado'), data);
     linha.append(b, lab);
     lista.appendChild(linha);
-    pinta();
-  });
+  };
+  const grupo = (rot, destaque) => {
+    const curtos = rot.filter((r) => !longo(r)), longos = rot.filter(longo);
+    if (curtos.length) { sub('Curtos · Reels e Shorts', curtos.length, destaque); curtos.forEach((r, i) => linhaDe(r, i + 1, destaque)); }
+    if (longos.length) { sub('Longos · YouTube', longos.length, destaque); longos.forEach((r, i) => linhaDe(r, i + 1, destaque)); }
+  };
+  const itens = PACOTE.roteiros;
+  const faltam = itens.filter((r) => !pausado(r) && !gravadoEm(gravados, r.codigo));
+  const feitos = itens.filter((r) => !pausado(r) && gravadoEm(gravados, r.codigo));
+  const pausados = itens.filter(pausado);
+  if (itens.length) {
+    secao(faltam.length ? `🎙 Falta gravar · ${faltam.length}` : '🎙 Falta gravar · nada, tudo gravado ✓', true);
+    grupo(faltam, true);
+    if (feitos.length) { secao(`✓ Já gravados · ${feitos.length}`); grupo(feitos, false); }
+    if (pausados.length) { secao(`⏸ Pausados · ${pausados.length}`); grupo(pausados, false); }
+  }
   if (!PACOTE.roteiros.length) lista.innerHTML = '<p>Nenhum roteiro ainda.</p>';
   lista.appendChild(painel.cx);
   estado();
