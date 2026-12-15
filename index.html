@@ -344,6 +344,16 @@ function voltaFrase() {
   irPara(destino, '↩ volta');
 }
 function avancaFrase() { const { f } = inicioDaFraseAtual(); irPara(inicioFrase[f + 1] ?? palavras.length, '↪ passa'); }
+// Toque, botão, teclado ou controle (15/12/2026, pedido do Victor): esquece o que a voz já ouviu, como o "volta" falado.
+// Sem isso, as últimas palavras ditas antes do toque puxavam o texto de volta para onde ele estava.
+// Por 2 s o texto também não pula para longe: é o tempo de chegar o que ainda estava a caminho do motor.
+let travaManualAte = 0, vCorteManual = 0;
+function esquecerOuvido() {
+  travaManualAte = performance.now() + 2000;
+  vFinais = []; vCorteManual = vParcial.length;
+}
+function voltaManual() { esquecerOuvido(); voltaFrase(); }
+function avancaManual() { esquecerOuvido(); avancaFrase(); }
 
 // ---------- modo automático ----------
 let ultimoT = 0;
@@ -459,8 +469,11 @@ function comandosNaFrase(frase) {
 
 function processarOuvido(lista) {
   const cauda = lista.slice(-7);
-  const j = casar(cauda);
+  let j = casar(cauda);
+  // logo depois de um toque: só aceita perto do ponto novo e com pelo menos 2 palavras batendo (eco ou palavra solta não puxa)
+  if (j >= 0 && performance.now() < travaManualAte && (j + 1 > pos + 6 || j + 1 < pos - 4 || Math.max(...[0, 1, 2].map((a) => (cauda.length - a > 0 ? nota(cauda.slice(0, cauda.length - a), j) : 0))) < 2)) j = -1;
   if (j >= 0) {
+    travaManualAte = 0;
     const recomecou = j + 1 < pos - 4, pulou = j + 1 > pos + 14;
     pos = Math.max(0, Math.min(j + 1, palavras.length));
     if (recomecou || pulou) historico.length = 0;
@@ -659,15 +672,15 @@ function salvarDiag() {
 }
 // vParcial = a frase que o motor está ouvindo agora; vFinais = o fim das frases anteriores
 function ouvirVosk() {
-  const corte = comandosNaFrase(vParcial);
+  const corte = Math.max(comandosNaFrase(vParcial), vCorteManual);
   const lista = corte ? vParcial.slice(corte) : vFinais.concat(vParcial);
   $('ouvido').textContent = lista.slice(-8).join(' ') + `  · ${atrasoVoz.toFixed(1)} s${vDescartados ? ' ⚠' : ''}`;
   processarOuvido(lista);
 }
 function fraseFinal(frase) {
-  const corte = comandosNaFrase(frase);
+  const corte = Math.max(comandosNaFrase(frase), vCorteManual);
   vFinais = (corte ? frase.slice(corte) : vFinais.concat(frase)).slice(-30);
-  vParcial = []; decisoesVolta = [];
+  vParcial = []; decisoesVolta = []; vCorteManual = 0;
   $('ouvido').textContent = vFinais.slice(-8).join(' ') + `  · ${atrasoVoz.toFixed(1)} s${vDescartados ? ' ⚠' : ''}`;
   processarOuvido(vFinais);
 }
@@ -716,7 +729,7 @@ function abrirAudio() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !rodando) fecharAudio(); });
 async function iniciarVoz() {
   const sessao = ++vSessao;
-  vFinais = []; vParcial = []; decisoesVolta = []; leuDesdeVolta = true;
+  vFinais = []; vParcial = []; decisoesVolta = []; leuDesdeVolta = true; vCorteManual = 0;
   try { await abrirAudio(); } catch (e) { if (sessao === vSessao) semVoz(e.message); return; }
   if (sessao !== vSessao) return;
   if (vCtx && vCtx.state !== 'running') { try { await vCtx.resume(); } catch (_) {} }
@@ -858,9 +871,9 @@ $('btn-ler').onclick = () => {
 $('btn-voz').onclick = () => comecar('voz');
 $('btn-auto').onclick = () => comecar('auto');
 $('b-play').onclick = () => (rodando ? parar() : comecar(modo));
-$('b-volta').onclick = voltaFrase;
-$('b-avanca').onclick = avancaFrase;
-$('b-topo').onclick = () => irPara(0, '⤒ início');
+$('b-volta').onclick = voltaManual;
+$('b-avanca').onclick = avancaManual;
+$('b-topo').onclick = () => { esquecerOuvido(); irPara(0, '⤒ início'); };
 $('b-modo').onchange = (e) => { if (rodando) { parar(); comecar(e.target.value); } else modo = e.target.value; };
 $('b-ppm').oninput = (e) => { cfg.ppm = +e.target.value; aplicarCfg(); salvar(); };
 $('b-fonte').oninput = (e) => { cfg.fonte = +e.target.value; aplicarCfg(); salvar(); mirar(); };
@@ -885,8 +898,8 @@ let antes = {}, eixoTravado = { x: false, y: false };
 function acaoControle(acao) {
   const inicio = $('tela-inicio').style.display !== 'none';
   if (acao === 'play') { if (inicio) return; rodando ? parar() : comecar(modo); }
-  else if (acao === 'volta') voltaFrase();
-  else if (acao === 'avanca') avancaFrase();
+  else if (acao === 'volta') voltaManual();
+  else if (acao === 'avanca') avancaManual();
   else if (acao === 'mais') { cfg.ppm = Math.min(220, cfg.ppm + 6); aplicarCfg(); salvar(); mostrarAviso(cfg.ppm + ' ppm'); }
   else if (acao === 'menos') { cfg.ppm = Math.max(90, cfg.ppm - 6); aplicarCfg(); salvar(); mostrarAviso(cfg.ppm + ' ppm'); }
 }
@@ -919,11 +932,11 @@ document.addEventListener('keydown', (e) => {
   if ($('tela-inicio').style.display !== 'none') return;
   const k = e.key;
   if (k === ' ' || k === 'Enter' || k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') { e.preventDefault(); rodando ? parar() : comecar(modo); }
-  else if (k === 'MediaTrackPrevious') { e.preventDefault(); voltaFrase(); }
-  else if (k === 'MediaTrackNext') { e.preventDefault(); avancaFrase(); }
+  else if (k === 'MediaTrackPrevious') { e.preventDefault(); voltaManual(); }
+  else if (k === 'MediaTrackNext') { e.preventDefault(); avancaManual(); }
   else if (k === 'Escape') parar();
-  else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); voltaFrase(); }
-  else if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); avancaFrase(); }
+  else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); voltaManual(); }
+  else if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); avancaManual(); }
   else if (k === 'ArrowUp') { cfg.ppm = Math.min(220, cfg.ppm + 6); aplicarCfg(); salvar(); }
   else if (k === 'ArrowDown') { cfg.ppm = Math.max(90, cfg.ppm - 6); aplicarCfg(); salvar(); }
   else if (k === 'm' || k === 'M') { cfg.espelho = !cfg.espelho; aplicarCfg(); salvar(); }
@@ -944,7 +957,7 @@ palco.addEventListener('click', (e) => {
   }
   const x = e.clientX / window.innerWidth;
   const esq = cfg.espelho ? x > 0.66 : x < 0.33, dir = cfg.espelho ? x < 0.33 : x > 0.66;
-  if (esq) voltaFrase(); else if (dir) avancaFrase(); else (rodando ? parar() : comecar(modo));
+  if (esq) voltaManual(); else if (dir) avancaManual(); else (rodando ? parar() : comecar(modo));
 });
 window.addEventListener('resize', () => { aplicarCfg(); mirar(); });
 
