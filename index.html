@@ -82,7 +82,7 @@
 
 <div id="tela-inicio">
   <h1 id="titulo-inicio">Teleprompter AgroSyntese</h1>
-  <p style="font-size:13px;color:#7cb342;margin:0">versão 15/12 · falta gravar no alto, curtos e longos separados; tocar para voltar segue com a voz</p>
+  <p style="font-size:13px;color:#7cb342;margin:0">versão 19/12 · data do texto em cada roteiro, aviso de regravar e busca roteiros novos ao voltar para o app</p>
   <div id="chave-box">
     <p>Primeira vez neste aparelho: digite a senha dos roteiros. Ela fica guardada e não é pedida de novo.</p>
     <input id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="senha">
@@ -1000,7 +1000,7 @@ $('chave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('chave-
 
 function brData(s) { return s ? s.slice(0, 10).split('-').reverse().join('/') : '—'; }
 // data do aparelho (toISOString usa UTC e, depois das 21h, já dá o dia seguinte)
-function hojeLocal() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function hojeLocal(dd) { const d = dd || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 // marcações deste aparelho: {codigo: 'AAAA-MM-DD'} ou '' quando foi desmarcado. O que não foi mexido aqui segue o pacote (PACOTE.gravados)
 const lerGravados = () => { try { return JSON.parse(localStorage.getItem('tp-gravados') || '{}'); } catch (_) { return {}; } };
 const salvarGravados = (g) => { try { localStorage.setItem('tp-gravados', JSON.stringify(g)); } catch (_) {} };
@@ -1048,9 +1048,27 @@ function mostrarLista() {
   document.title = 'Teleprompter AgroSyntese';
   const lista = $('lista');
   lista.innerHTML = '';
+  if (PACOTE && PACOTE.atualizado) {
+    const d = new Date(PACOTE.atualizado);
+    const ver = document.createElement('p');
+    ver.style.cssText = 'margin:.2rem 0 .6rem;font-size:14px;color:#aaa';
+    ver.textContent = `Roteiros de ${brData(hojeLocal(d))} às ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` + (navigator.onLine ? '' : ' (sem internet: pode haver versão mais nova)');
+    lista.appendChild(ver);
+  }
   // 15/12/2026 (pedido do Victor): o que falta gravar fica em destaque no alto, e curtos e longos ficam separados.
   // Dentro de cada grupo vale a ordem de gravação. Marcou "Gravado", a lista se refaz e o roteiro desce.
   const gravados = lerGravados();
+  // 19/12/2026 (pedido do Victor): o pacote pode mandar regravar. Desmarca uma vez só neste aparelho; depois, marcar de novo vale.
+  try {
+    const feitos = JSON.parse(localStorage.getItem('tp-regravar-feito') || '[]');
+    let mudou = false;
+    for (const [cod, dia] of Object.entries(PACOTE.regravar || {})) {
+      const chave = cod + '@' + dia;
+      if (feitos.includes(chave)) continue;
+      gravados[cod] = ''; feitos.push(chave); mudou = true;
+    }
+    if (mudou) { salvarGravados(gravados); localStorage.setItem('tp-regravar-feito', JSON.stringify(feitos)); }
+  } catch (_) {}
   const painel = blocoPainel(gravados);
   const pausado = (r) => /PAUSADO/i.test(r.titulo);
   const longo = (r) => r.tipo === 'longo';
@@ -1081,6 +1099,13 @@ function mostrarLista() {
     data.style.cssText = 'font-size:12px;color:#888';
     const em = gravadoEm(gravados, item.codigo);
     b.textContent = `${em ? '✓ ' : ''}${n}. ${titulo(item)}  ·  ~${item.minutos} min`;
+    const reg = (PACOTE.regravar || {})[item.codigo];
+    if (item.texto || reg) {
+      const v = document.createElement('span');
+      v.style.cssText = 'display:block;font-size:13px;font-weight:400;margin-top:.2rem;color:' + (reg && !em ? '#e0b040' : '#999');
+      v.textContent = [reg && !em ? '↻ regravar com o texto novo' : '', item.texto ? 'texto de ' + brData(item.texto) : ''].filter(Boolean).join(' · ');
+      b.appendChild(v);
+    }
     b.style.opacity = destaque ? '' : '.55';
     data.textContent = em ? brData(em) : '';
     b.onclick = () => {
@@ -1165,6 +1190,17 @@ $('btn-atualizar').onclick = async () => {
   } catch (_) { mostrarAviso(navigator.onLine ? 'Não consegui buscar agora' : 'Sem internet: seguem os roteiros guardados', 2200); }
   b.textContent = t; b.disabled = false; estado();
 };
+
+// 19/12/2026: o app ficava aberto com a versão antiga na memória. Ao voltar para ele, busca o pacote de novo.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || rodando || !PACOTE || !navigator.onLine) return;
+  const antes = PACOTE.atualizado;
+  try { await carregarRoteiros(lerSenha()); } catch (_) { return; }
+  if (PACOTE.atualizado === antes) return;
+  if (!ROTEIRO) { mostrarLista(); mostrarAviso('Roteiros novos ✓', 1800); }
+  else mostrarAviso('Chegou versão nova: toque em Trocar roteiro', 3500);
+  estado();
+});
 
 $('b-menu').onclick = () => { parar(); $('tela-inicio').style.display = 'flex'; };
 $('btn-trocar').onclick = () => { parar(); if (PACOTE) mostrarLista(); };
